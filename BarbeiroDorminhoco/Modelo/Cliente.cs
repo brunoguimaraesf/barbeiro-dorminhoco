@@ -11,7 +11,10 @@ public sealed class Cliente
     // Campo comum, sem volatile/lock: faz parte da versão ingênua (ver BarbeariaIngenua1).
     public bool Atendido;
 
-    // Sinal "meu corte terminou", usado pelas Ingênuas 2 e 3 para o cliente esperar sem girar em laço.
+    // Sinal "o barbeiro me chamou": SemaphoreSlim(0) próprio de cada cliente, usado só pela solução ideal.
+    public readonly SemaphoreSlim Chamado = new(0);
+
+    // Sinal "meu corte terminou", usado pelas Ingênuas 2 e 3 e pela solução ideal para o cliente esperar sem girar em laço.
     public readonly ManualResetEventSlim CorteTerminado = new(false);
 
     public Task Iniciar(IBarbearia barbearia, CancellationToken ct) =>
