@@ -13,10 +13,15 @@ public static class Logger
     private static readonly object _lockConsole = new();
     private static readonly Stopwatch _relogio = new();
 
+    /// <summary>Quando verdadeiro, nada é impresso (usado pela comparação de desempenho).</summary>
+    public static bool Silencioso { get; set; }
+
     public static void Iniciar() => _relogio.Restart();
 
     public static void Log(string autor, string mensagem, ConsoleColor? cor = null)
     {
+        if (Silencioso) return;
+
         TimeSpan t = _relogio.Elapsed;
         string horario = $"{(int)t.TotalMinutes:00}:{t.Seconds:00}.{t.Milliseconds:000}";
         string linha = $"[{horario}] {autor,-10} · {mensagem}  (T{Environment.CurrentManagedThreadId})";

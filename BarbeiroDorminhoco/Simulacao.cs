@@ -3,14 +3,22 @@ using BarbeiroDorminhoco.Modelo;
 
 namespace BarbeiroDorminhoco;
 
-/// <summary>Monta o cenário (1 barbeiro + N clientes, todos Tasks), executa e imprime o relatório.</summary>
+/// <summary>Monta o cenário (1 barbeiro + N clientes, todos Tasks) e executa.</summary>
 public static class Simulacao
 {
+    /// <summary>Executa uma vez, mostrando o log de cada evento e o relatório final.</summary>
     public static void Executar(IBarbearia barbearia)
     {
         Console.WriteLine($"=== {barbearia.Nome} ===");
         Console.WriteLine($"{Config.TotalClientes} clientes, {Config.CadeirasEspera} cadeiras de espera, 1 barbeiro\n");
 
+        Resultado resultado = Rodar(barbearia);
+        Relatorio.Imprimir(resultado);
+    }
+
+    /// <summary>Executa uma vez e devolve as medições (o log só aparece se o Logger não estiver silencioso).</summary>
+    public static Resultado Rodar(IBarbearia barbearia)
+    {
         using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(Config.PrazoSegundos));
         using Process processo = Process.GetCurrentProcess();
         TimeSpan cpuInicial = processo.TotalProcessorTime;
@@ -27,6 +35,6 @@ public static class Simulacao
         processo.Refresh();
         TimeSpan cpuGasta = processo.TotalProcessorTime - cpuInicial;
 
-        Relatorio.Imprimir(barbearia, cronometro.Elapsed, cpuGasta, prazo.IsCancellationRequested);
+        return new Resultado(barbearia, cronometro.Elapsed, cpuGasta, prazo.IsCancellationRequested);
     }
 }
