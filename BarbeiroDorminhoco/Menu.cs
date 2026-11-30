@@ -13,8 +13,8 @@ public static class Menu
         new("1", "Ingênua 1 · sem controle de concorrência (race condition)", () => new BarbeariaIngenua1()),
         new("2", "Ingênua 2 · lock + flag de sono (lost wakeup)", () => new BarbeariaIngenua2()),
         new("3", "Ingênua 3 · laço sem bloquear (espera ocupada)", () => new BarbeariaIngenua3()),
-        new("4", "Solução ideal · SemaphoreSlim + lock (Entrega 3, ainda não implementada)", null),
-        new("5", "Comparar desempenho (Entrega 3, ainda não implementada)", null),
+        new("4", "Solução ideal · SemaphoreSlim + lock", () => new BarbeariaIdeal()),
+        new("5", "Comparar desempenho (Ingênua 1, Ingênua 3 e ideal)", null),
     ];
 
     public static void Executar(string[] args)
@@ -46,6 +46,12 @@ public static class Menu
 
     private static void Rodar(string numero)
     {
+        if (numero == "5")
+        {
+            Comparacao.Executar();
+            return;
+        }
+
         Opcao? opcao = Array.Find(Opcoes, o => o.Numero == numero);
         if (opcao is null)
         {
@@ -53,7 +59,7 @@ public static class Menu
         }
         else if (opcao.Criar is null)
         {
-            Console.WriteLine("Esta opção ainda não foi implementada (vem na Entrega 3).");
+            Console.WriteLine("Esta opção ainda não foi implementada.");
         }
         else
         {
