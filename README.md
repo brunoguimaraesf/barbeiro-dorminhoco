@@ -6,8 +6,8 @@
 - Bruno Gabriel Guimarães Fernandes
 - João Víctor Severino da Silva
 
-> Status: **Entregas 0, 1 e 2** concluídas (estudo do problema, cenário + Ingênua 1, demais ingênuas + menu).
-> Faltam a solução ideal, a comparação de desempenho e o README final (Entregas 3 e final).
+> Status: **Entregas 0, 1, 2 e 3** concluídas (estudo do problema, três soluções ingênuas, menu, solução ideal, relatório com verificações e comparação de desempenho).
+> Falta apenas o fechamento do README (entrega final).
 
 ---
 
@@ -56,7 +56,7 @@ Cada participante é uma `Task` (criada com `TaskCreationOptions.LongRunning`, o
 
 ### Solução ideal
 
-- **Ferramenta:** dois `SemaphoreSlim(0)` (um de clientes, outro de barbeiro) e um contador de clientes esperando protegido por `lock`, conforme a seção 4 do enunciado e a Aula 10.
+- **Ferramenta:** `SemaphoreSlim(0)` para a sinalização entre clientes e barbeiro e um contador de clientes esperando protegido por `lock`, conforme a seção 4 do enunciado e a Aula 10. **Pronta (Entrega 3).** Detalhe da implementação na seção 8.
 - **Por que resolve:** o contador sob `lock` torna "verificar e sentar" atômico (regras 1 e 2). O semáforo `clientes` guarda o aviso mesmo que o barbeiro ainda não esteja esperando (regra 3), e o semáforo `barbeiro` faz o handshake do corte (regra 4). O barbeiro bloqueia sem gastar CPU.
 - **Término:** o programa termina sozinho quando os 20 clientes são atendidos ou desistem, com um `CancellationTokenSource` com prazo como rede de segurança.
 
@@ -76,7 +76,7 @@ Requer o SDK do .NET 10.
 ```bash
 cd BarbeiroDorminhoco
 dotnet run              # abre o menu
-dotnet run -- 2         # executa direto uma opção (1, 2 ou 3)
+dotnet run -- 4         # executa direto uma opção (1 a 5)
 ```
 
 | Opção | O que faz |
@@ -84,8 +84,8 @@ dotnet run -- 2         # executa direto uma opção (1, 2 ou 3)
 | 1 | Ingênua 1: sem controle de concorrência (race condition) |
 | 2 | Ingênua 2: lock + flag de sono (lost wakeup). **Trava até o prazo de 15 s**, é o esperado |
 | 3 | Ingênua 3: laço sem bloquear (espera ocupada) |
-| 4 | Solução ideal (Entrega 3, ainda não implementada) |
-| 5 | Comparar desempenho (Entrega 3, ainda não implementada) |
+| 4 | Solução ideal: `SemaphoreSlim` + `lock`. Termina sozinha |
+| 5 | Compara desempenho: Ingênua 1, Ingênua 3 e ideal (3 rodadas cada, leva cerca de 1 minuto) |
 | 0 | Sair |
 
 Todo o cenário (clientes, cadeiras, tempos, janelas de erro e prazo) está em `Config.cs`.
@@ -103,11 +103,14 @@ Todo o cenário (clientes, cadeiras, tempos, janelas de erro e prazo) está em `
 | `Solucoes/BarbeariaIngenua1.cs` | Ingênua 1, sem controle de concorrência |
 | `Solucoes/BarbeariaIngenua2.cs` | Ingênua 2, lock + flag de sono |
 | `Solucoes/BarbeariaIngenua3.cs` | Ingênua 3, lock + laço sem bloquear |
+| `Solucoes/BarbeariaIdeal.cs` | Solução ideal, `SemaphoreSlim` + `lock` |
+| `Modelo/Resultado.cs` | Medições de uma execução (tempo, CPU, atendimentos por segundo) |
+| `Comparacao.cs` | Opção 5 do menu: compara o desempenho de 3 soluções |
 | `Simulacao.cs` | Monta as Tasks, executa e mede tempo e CPU |
-| `Relatorio.cs` | Contadores e verificações `[OK]` / `[ERRO]` |
+| `Relatorio.cs` | Contadores e verificações automáticas `[OK]` / `[ERRO]` |
 | `Menu.cs` | Menu do console com uma opção por solução |
 
-O relatório já traz os contadores do problema: atendidos, desistentes, presos (sem desfecho), maior nº esperando, maior nº de cortes simultâneos, giros de espera ocupada e CPU gasta, seguidos das verificações.
+O relatório traz os contadores do problema: atendidos, desistentes, presos (sem desfecho), maior nº esperando, maior nº de cortes simultâneos, giros de espera ocupada e CPU gasta, seguidos das verificações.
 
 ## 7. Soluções ingênuas: o que dá errado
 
@@ -207,6 +210,103 @@ Texto completo em [`docs/prints/ingenua3-log.txt`](docs/prints/ingenua3-log.txt)
 
 ---
 
+## 8. Solução ideal · SemaphoreSlim + lock (opção 4)
+
+Código em `Solucoes/BarbeariaIdeal.cs`. Cada parte resolve um dos problemas das ingênuas:
+
+```csharp
+// Cliente que chega (Entrar): verificar e sentar em uma única seção crítica
+lock (_lock)
+{
+    if (_esperando >= Config.CadeirasEspera) { Stats.Desistiu(); AvisarSeTerminou(); return false; }
+    _esperando++;
+    _fila.Enqueue(cliente);
+}
+_clientes.Release();                  // avisa o barbeiro (o aviso fica guardado no semáforo)
+
+// Barbeiro (ProximoCliente): dorme de verdade quando não há cliente
+_clientes.Wait(ct);                   // bloqueia sem gastar CPU
+lock (_lock) { cliente = _fila.Dequeue(); _esperando--; }
+cliente.Chamado.Release();            // libera exatamente este cliente
+
+// Cliente (AguardarCorte)
+cliente.Chamado.Wait(ct);             // espera ser chamado
+cliente.CorteTerminado.Wait(ct);      // espera o corte terminar
+```
+
+| Problema | Como a ideal resolve |
+|---|---|
+| **Race condition** (Ingênua 1) | O teste "há cadeira livre?" e o `_esperando++` ficam dentro do mesmo `lock`. Dois clientes nunca passam pelo `if` juntos, então o contador nunca passa de 3. |
+| **Lost wakeup** (Ingênua 2) | O aviso é um `SemaphoreSlim(0)`, que guarda a permissão. Se o cliente der `Release()` antes de o barbeiro chegar no `Wait()`, o `Wait()` passa direto. Não há mais flag nem janela entre "olhar a fila" e "dormir". |
+| **Espera ocupada** (Ingênua 3) | `Wait()` bloqueia a thread até haver sinal. O barbeiro dorme sem consumir CPU (0 giros no relatório). |
+
+**Por que a ferramenta resolve e o que acontece sem ela:** sem o `lock` volta a race condition (mais de 3 esperando); sem o semáforo, ou o aviso se perde (travamento) ou o barbeiro gira no laço (CPU ocupada). O `lock` protege o *estado* (contador e fila) e o semáforo faz a *espera* sem perder o aviso.
+
+**Diferença em relação ao enunciado:** o enunciado fala em dois `SemaphoreSlim(0)`. Aqui o de "clientes" é um só e compartilhado. O de "barbeiro pronto" existe um por cliente (`Cliente.Chamado`), o que permite ao barbeiro chamar exatamente o primeiro da fila. Com um semáforo único de "barbeiro pronto", qualquer cliente bloqueado poderia passar na frente de quem foi chamado e o log atribuiria o corte ao cliente errado. O fim do corte usa o sinal por cliente `CorteTerminado`.
+
+**Término sozinho (requisito 7):** o programa acaba quando os 20 clientes têm desfecho (atendido ou desistente). Se o último desfecho for um desistente enquanto o barbeiro dorme, um `Release()` extra (`AvisarSeTerminou`) o acorda para encerrar. Um `CancellationTokenSource` de 15 s fica como rede de segurança e nunca é usado: a ideal dá `[OK]` em "terminou sozinha".
+
+**As verificações automáticas (todas `[OK]` na ideal):**
+1. atendidos + desistentes = 20 (nenhum cliente perdido ou preso);
+2. nunca mais de 3 clientes esperando;
+3. um corte por vez.
+
+Além delas, o relatório confere que o barbeiro nunca ficou em espera ocupada e que a simulação terminou sozinha.
+
+Relatório da solução ideal:
+
+```
+===== RELATÓRIO · Barbeiro Dorminhoco =====
+Solução: IDEAL (SemaphoreSlim + lock)
+Clientes: 20 | Cadeiras de espera: 3 | Barbeiros: 1
+Clientes atendidos ............... 13
+Clientes que desistiram .......... 7
+Clientes sem desfecho (presos) ... 0
+Maior nº esperando ............... 3
+Maior nº de cortes juntos ........ 1
+Giros de espera ocupada .......... 0
+CPU gasta ........................ 0,2 s em 6,5 s (2% de um núcleo)
+[OK]   atendidos + desistentes = 20 (total de clientes)
+[OK]   nunca mais de 3 clientes esperando
+[OK]   um corte por vez
+[OK]   barbeiro nunca ficou em espera ocupada
+[OK]   a simulação terminou sozinha, sem Ctrl+C
+Tempo total: 6,5 s
+```
+
+![Relatório da solução ideal](docs/prints/ideal-relatorio.png)
+
+Log completo: [`docs/prints/ideal-log.png`](docs/prints/ideal-log.png) e [`docs/prints/ideal-log.txt`](docs/prints/ideal-log.txt). Para comparar com uma ingênua, o relatório da Ingênua 1 com `[ERRO]`:
+
+![Relatório da Ingênua 1 com ERRO](docs/prints/ingenua1-relatorio.png)
+
+Nas execuções de teste a ideal deu todas as verificações `[OK]` e terminou sozinha em 20 de 20 rodadas.
+
+## 9. Comparação de desempenho (opção 5)
+
+A opção 5 roda o mesmo cenário 3 vezes para cada solução (Ingênua 1, Ingênua 3 e ideal) com o log oculto e mostra a média de tempo total, atendimentos por segundo e uso de CPU. A Ingênua 2 fica de fora porque trava até o prazo por definição.
+
+```
+Solução                      Tempo médio    Atend./s       CPU   Corretas
+-------------------------------------------------------------------------
+Ingênua 1 (sem controle)           7,3 s        1,73      1,7%        0/3
+Ingênua 3 (espera ocupada)         6,2 s        1,97     37,7%        0/3
+Ideal (semáforos + lock)           6,9 s        1,70      0,4%        3/3
+```
+
+![Comparação de desempenho](docs/prints/comparacao.png)
+
+**Leitura do resultado:**
+- O **tempo total e os atendimentos por segundo são praticamente iguais** nas três, porque o cenário é dominado pelas chegadas aleatórias dos clientes (os últimos chegam por volta de 7 s). A diferença entre elas é ruído da aleatoriedade, não desempenho.
+- A **CPU** é o que separa as soluções: a Ingênua 3 gasta cerca de 38% de um núcleo (neste teste, em média) só girando no laço, e a ideal gasta menos de 1%, porque as threads ficam bloqueadas.
+- A coluna **Corretas** mostra o custo real das ingênuas: a Ingênua 1 e a Ingênua 3 falham pelo menos uma verificação em todas as rodadas, e só a ideal fecha 3/3.
+- Conclusão: a ideal não é mais rápida, mas é a única correta e a que gasta menos CPU.
+
+Os números variam a cada execução; os valores acima são de uma rodada de teste.
+
+---
+
 ## Ferramentas de IA usadas
+
 
 - Claude (Anthropic): geração do código-base e dos rascunhos do README, revisados e executados pelos alunos.
