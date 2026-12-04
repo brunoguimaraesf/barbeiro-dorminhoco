@@ -3,9 +3,9 @@
 
 Solução                      Tempo médio    Atend./s       CPU   Corretas
 -------------------------------------------------------------------------
-Ingênua 1 (sem controle)           7,3 s        1,73      1,7%        0/3
-Ingênua 3 (espera ocupada)         6,2 s        1,97     37,7%        0/3
-Ideal (semáforos + lock)           6,9 s        1,70      0,4%        3/3
+Ingênua 1 (sem controle)           6,9 s        1,94      1,4%        0/3
+Ingênua 3 (espera ocupada)         6,4 s        1,91     37,3%        0/3
+Ideal (semáforos + lock)           7,2 s        1,67      0,3%        3/3
 
 CPU = fração de um núcleo usada (100% = um núcleo inteiro). Corretas = rodadas em que todas as verificações deram [OK].
 O tempo total é parecido nas três porque ele é dominado pelas chegadas aleatórias dos clientes;
